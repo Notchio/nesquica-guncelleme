@@ -286,5 +286,28 @@ svg { display: block; }
   #app::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 5, 30, .0), rgba(10, 5, 30, .18) 8%, rgba(10, 5, 30, .18) 92%, rgba(10, 5, 30, 0)); pointer-events: none; }
   #toast { top: 84px; }
 }
-.kbd-hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: 4px; font-size: 12px; font-weight: 800; opacity: .75; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
-.kbd-hint kbd { font-family: inherit; background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .3); border-radius: 6px; padding: 0 5px; }
+
+/* oyun: çark sütunu; geniş ekranda bulmacanın sağında */
+.ctrl { display: flex; flex-direction: column; flex: none; }
+.bwrap.wide { flex-direction: row !important; align-items: stretch; }
+.bwrap.wide .grid-zone { margin: 4px 0 12px 12px; }
+.bwrap.wide .ctrl { justify-content: center; padding-bottom: 12px; }
+/* bilgisayarda oyun ekranı daha geniş sütun kullanır */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  body.ingame #app { left: calc(50% - min(520px, 48vw)); right: calc(50% - min(520px, 48vw)); }
+}
+/* fare ile: üzerine gelme efektleri, imleç, ince kaydırma çubukları */
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { filter: brightness(1.07); }
+  .ibtn:hover, .hbtn:hover, .side:hover { transform: translateY(-2px); }
+  .ibtn:active, .hbtn:active, .side:active { transform: scale(.93); }
+  .pcard:not(.locked):hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(0, 0, 0, .32); }
+  .lvl-grid button:hover, .modal .x:hover { background: rgba(255, 255, 255, .26); }
+  .wheel { cursor: pointer; }
+}
+.pcard { transition: transform .15s, box-shadow .15s; }
+.scroll, .modal { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .35) transparent; }
+.scroll::-webkit-scrollbar, .modal::-webkit-scrollbar { width: 8px; }
+.scroll::-webkit-scrollbar-thumb, .modal::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .3); border-radius: 8px; }
+.scroll::-webkit-scrollbar-track, .modal::-webkit-scrollbar-track { background: transparent; }
+button:focus-visible { outline: 3px solid #ffd24a; outline-offset: 2px; }

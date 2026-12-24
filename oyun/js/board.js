@@ -62,7 +62,9 @@
       this.bTarget = sideBtn(I.target, coin.replace('%n', C.COST_TARGET), 'Hedef');
       this.bRocket = sideBtn(I.rocket, coin.replace('%n', C.COST_ROCKET), 'Roket');
       [this.bShuffle, this.bJar, this.bHint, this.bTarget, this.bRocket].forEach(b => this.wheelZone.appendChild(b));
-      c.append(this.gridZone, this.prevZone, this.wheelZone);
+      this.ctrl = el('div', 'ctrl');
+      this.ctrl.append(this.prevZone, this.wheelZone);
+      c.append(this.gridZone, this.ctrl);
 
       // ızgara hücreleri
       for (const [key, cell] of this.cells) {
@@ -72,6 +74,7 @@
       }
       // olaylar
       this.wheel.addEventListener('pointerdown', e => this.down(e));
+      this.wheel.addEventListener('lostpointercapture', e => this.up(e));
       this._move = e => this.move(e); this._up = e => this.up(e);
       window.addEventListener('pointermove', this._move);
       window.addEventListener('pointerup', this._up);
@@ -79,10 +82,6 @@
       // klavye: harfleri yaz, Enter ile gönder, Backspace ile sil, boşluk ile karıştır
       this._key = e => this.onKey(e);
       window.addEventListener('keydown', this._key);
-      if (window.matchMedia && matchMedia('(pointer: fine)').matches) {
-        const h = el('div', 'kbd-hint'); h.innerHTML = 'Klavyeyle de oynayabilirsin: harfleri yaz, <kbd>Enter</kbd>';
-        this.wheelZone.appendChild(h);
-      }
       this.bShuffle.addEventListener('click', () => this.shuffle());
       this.bHint.addEventListener('click', () => this.useHint());
       this.bTarget.addEventListener('click', () => this.toggleTarget());
@@ -107,10 +106,22 @@
     save() { this.o.onChange && this.o.onChange(this.progress()); }
 
     layout() {
-      const zoneW = this.c.clientWidth || window.innerWidth;
+      const fullW = this.c.clientWidth || window.innerWidth;
       const zoneH = this.c.clientHeight || (window.innerHeight - 70);
+      // Bilgisayar gibi geniş ve alçak alanlarda bulmaca solda, çark sağda
+      const wide = fullW >= 760 && fullW > zoneH * 1.02;
+      this.c.classList.toggle('wide', wide);
       const many = this.letters.length >= 7;
-      const D = Math.round(Math.max(180, Math.min(zoneW * (many ? 0.66 : 0.62), zoneH * (many ? 0.4 : 0.37), 340)));
+      let D;
+      if (wide) {
+        const ctrlW = Math.min(460, Math.max(360, fullW * 0.42));
+        this.ctrl.style.width = ctrlW + 'px';
+        D = Math.round(Math.max(200, Math.min(ctrlW - 140, zoneH - 56 - 60, 340)));
+      } else {
+        this.ctrl.style.width = '';
+        D = Math.round(Math.max(180, Math.min(fullW * (many ? 0.66 : 0.62), zoneH * (many ? 0.4 : 0.37), 340)));
+      }
+      const zoneW = this.wheelZone.clientWidth || fullW;
       this.D = D;
       this.wheelZone.style.height = (D + 30) + 'px';
       this.wheel.style.width = D + 'px'; this.wheel.style.height = D + 'px';
@@ -136,7 +147,7 @@
       place(this.bTarget, rx - 6, top + h * 0.5);
       place(this.bRocket, rx - 6, top + h * 0.88);
       // ızgara
-      const gzW = this.gridZone.clientWidth || zoneW - 20;
+      const gzW = this.gridZone.clientWidth || fullW - 20;
       const gzH = this.gridZone.clientHeight || 200;
       const s = Math.floor(Math.min((gzW - 4) / this.gw, (gzH - 8) / this.gh, 64));
       this.cs = s;
@@ -185,6 +196,7 @@
     }
     down(e) {
       if (this.dragging || this.busy || this.done) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return; // sağ/orta tık sürükleme başlatmasın
       window.NQAudio.unlock();
       if (this.targetMode) this.toggleTarget(false);
       const [x, y] = this.local(e);
@@ -192,6 +204,7 @@
       if (li < 0) return;
       e.preventDefault();
       this.dragging = true; this.pid = e.pointerId; this.path = [li]; this.pointer = [x, y];
+      try { this.wheel.setPointerCapture(e.pointerId); } catch (err) { }
       this.o.onInteract && this.o.onInteract();
       this.refreshSel(); A('letter', 0); this.o.buzz && this.o.buzz(6);
     }
@@ -225,10 +238,10 @@
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key;
       if (k === 'Enter') { e.preventDefault(); this.keySubmit(); return; }
-      if (k === 'Backspace') { e.preventDefault(); if (this.path.length) { this.path.pop(); this.refreshSel(); if (!this.path.length) this.prev.innerHTML = ''; } return; }
-      if (k === 'Escape') { this.path = []; this.lEls.forEach(d => d.classList.remove('sel')); this.prev.innerHTML = ''; this.drawLine(); return; }
+      if (k === 'Backspace') { e.preventDefault(); if (this.path.length) { this.path.pop(); this.refreshSel(); if (!this.path.length) this.clearPreview(); } return; }
+      if (k === 'Escape') { this.path = []; this.lEls.forEach(d => d.classList.remove('sel')); this.clearPreview(); this.drawLine(); return; }
       if (k === ' ') { e.preventDefault(); this.shuffle(); return; }
-      if (!k || k.length !== 1) return;
+      if (!k || k.length !== 1 || e.repeat) return;
       const ch = k.toLocaleLowerCase('tr-TR');
       const li = this.letters.findIndex((l, i) => l === ch && !this.path.includes(i));
       if (li < 0) {
@@ -250,7 +263,13 @@
       if ([...word].length < 2) { this.prev.innerHTML = ''; return; }
       this.submit(word, spans);
     }
+    // önizlemeyi yalnızca o an yeni bir kelime oluşturulmuyorsa temizle
+    clearPreview() {
+      if (this.path.length) return;
+      this.prev.className = 'preview'; this.prev.innerHTML = '';
+    }
     refreshSel() {
+      clearTimeout(this._pt);
       this.lEls.forEach((d, i) => d.classList.toggle('sel', this.path.includes(i)));
       this.prev.className = 'preview';
       this.prev.innerHTML = this.path.map(i => '<span>' + UP(this.letters[i]) + '</span>').join('');
@@ -290,7 +309,7 @@
     flashPreview(cls) {
       this.prev.className = 'preview ' + cls;
       clearTimeout(this._pt);
-      this._pt = setTimeout(() => { this.prev.className = 'preview'; this.prev.innerHTML = ''; }, cls === 'ok' ? 280 : 520);
+      this._pt = setTimeout(() => this.clearPreview(), cls === 'ok' ? 280 : 520);
     }
     async foundWord(wi, spans) {
       const wd = this.words[wi];
@@ -307,7 +326,8 @@
         const to = cell.el.getBoundingClientRect();
         return FX().fly(UP(cell.ch), from, to, { size: fs * 1.15, toSize: to.width, font: fs, delay: i * 55, dur: 380 }).then(() => this.setOn(k, true));
       });
-      setTimeout(() => { this.prev.innerHTML = ''; this.prev.className = 'preview'; }, 120);
+      clearTimeout(this._pt);
+      this._pt = setTimeout(() => this.clearPreview(), 120);
       this.save();
       await Promise.all(jobs);
       wd.keys.forEach((k, i) => setTimeout(() => { const c = this.cells.get(k).el; c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }, i * 40));

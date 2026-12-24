@@ -116,6 +116,7 @@
   // ---------- ekran değiştirme ----------
   function show(name) {
     if (board && name !== 'game') { board.destroy(); board = null; }
+    document.body.classList.toggle('ingame', name === 'game');
     if (screen !== name) {
       const old = document.getElementById('scr-' + screen);
       if (old && (screen === 'map' || screen === 'pass')) { old.querySelectorAll('canvas').forEach(c => { c.width = 0; c.height = 0; }); old.innerHTML = ''; }
@@ -224,6 +225,10 @@
       onComplete: () => levelComplete(mode, params, info),
     });
     if (firstLevel) setTimeout(() => board && board.tutorial(), 500);
+    else if (!D().kbdTip && window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      D().kbdTip = true; S.save();
+      setTimeout(() => toast('İpucu: Fareyle sürükleyebilir ya da harfleri klavyeyle yazıp Enter\'a basabilirsin'), 600);
+    }
   }
   function jarModal(list) {
     const prog = D().bonusProg, full = prog >= C.BONUS_PER_REWARD;
@@ -732,6 +737,19 @@
   document.addEventListener('pointerdown', () => window.NQAudio.unlock(), { once: true });
   document.addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('touchstart', () => { }, { passive: true }); // iPhone'da basma efekti için
+  // Fareyle tıklanan düğme odakta kalmasın (yoksa Enter/Boşluk o düğmeye de basar)
+  document.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
+  // Klavye: Esc pencereyi kapatır, Enter bölüm sonu penceresinde devam eder
+  document.addEventListener('keydown', e => {
+    if (forceEl) return;
+    const top = modals[modals.length - 1];
+    if (!top) return;
+    if (e.key === 'Escape' && top.closable) { e.preventDefault(); top.close(); return; }
+    if (e.key === 'Enter' && !e.repeat) {
+      const b = top.el.querySelector('[data-next], [data-take], [data-collect], [data-home].green, [data-evplay]');
+      if (b && !b.disabled) { e.preventDefault(); b.click(); }
+    }
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { window.NQAudio.pause(); S.save(true); }
     else { window.NQAudio.resume(); forcedOnResume(); bgUpdate(); }
