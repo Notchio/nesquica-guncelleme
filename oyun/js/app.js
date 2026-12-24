@@ -129,9 +129,18 @@
   }
   const backBtn = '<button class="ibtn" data-act="home" aria-label="Geri">' + I.back + '</button>';
 
+  // yeni sürüm hazırsa sayfayı yenile; 'main' verilirse yenilendikten sonra doğrudan bölüme girer
+  let reloading = false;
+  function reloadForUpdate(after) {
+    if (reloading) return; reloading = true;
+    S.save(true); if (S.writeAll) S.writeAll();
+    if (after) sessionStorageSet('nq_after_up', after);
+    setTimeout(() => location.reload(), 150);
+  }
+
   // ---------- ANA EKRAN ----------
   function homeScreen() {
-    if (pendingReload && !modals.length) { S.save(true); setTimeout(() => location.reload(), 150); }
+    if (pendingReload && !modals.length) reloadForUpdate();
     show('home');
     const el = $('#scr-home');
     const lvl = D().level, total = CT.levels.length;
@@ -193,6 +202,7 @@
     }
   }
   function startGame(mode, params = {}) {
+    if (pendingReload && mode === 'main') { reloadForUpdate('main'); return; }
     if (mode === 'main') params.idx = D().level;
     const info = levelFor(mode, params);
     if (!info || !info.level) { homeScreen(); return; }
@@ -610,6 +620,7 @@
       });
       navigator.serviceWorker.register('sw.js').then(reg => {
         document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => { }); });
+        setInterval(() => { if (!document.hidden) reg.update().catch(() => { }); }, 10 * 60 * 1000);
       }).catch(() => { });
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
     } catch (e) { }
@@ -828,13 +839,16 @@
     const App = plug('App');
     if (App) { try { App.addListener('backButton', onBack); App.addListener('pause', () => { window.NQAudio.pause(); S.save(true); }); App.addListener('resume', () => { window.NQAudio.resume(); forcedOnResume(); bgUpdate(); }); } catch (e) { } }
     try { await document.fonts.load('800 20px "Baloo 2"'); await document.fonts.load('800 20px "Baloo 2"', 'ĞŞİ'); } catch (e) { }
+    let resumeGame = false;
+    try { resumeGame = sessionStorage.getItem('nq_after_up') === 'main'; sessionStorage.removeItem('nq_after_up'); } catch (e) { }
     homeScreen();
     setupOffline();
     forcedCheck();
+    if (resumeGame) { startGame('main'); setTimeout(() => toast('Yeni sürüm yüklendi'), 600); }
     if (S.info.recovered) setTimeout(() => toast('Kaydın geri getirildi: Bölüm ' + (D().level + 1) + '\'den devam ediyorsun'), 1200);
     setTimeout(() => $('#splash').classList.add('hide'), 250);
     setTimeout(() => { $('#splash').remove(); }, 900);
-    setTimeout(() => {
+    if (!resumeGame) setTimeout(() => {
       if (isIOS && !isStandalone && !isNative && !sessionStorageGet('nq_ios')) { sessionStorageSet('nq_ios', '1'); iosGuide(() => { if (!changelogCheck()) giftCheck(); }); return; }
       if (!changelogCheck()) giftCheck();
     }, 700);
