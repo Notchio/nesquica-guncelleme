@@ -2,8 +2,8 @@
 // Yeni bir sürüm yayınlarken APP_VERSION_CODE değerini 1 artır (Android versionCode ile aynı olmalı).
 window.NQ_CONFIG = {
   APP_NAME: 'Nesquica',
-  APP_VERSION: '1.0.1',
-  APP_VERSION_CODE: 2,
+  APP_VERSION: '1.0.2',
+  APP_VERSION_CODE: 3,
   // Uygulamanın paketle gelen içerik sürümü
   BUNDLED_CONTENT_VERSION: 1,
   // İçerik güncelleme adresi (manifest.json). Boşsa güncelleme denetlenmez.
@@ -11,6 +11,8 @@ window.NQ_CONFIG = {
   UPDATE_URL: 'https://notchio.github.io/nesquica-guncelleme/manifest.json',
   // Dağıtım şekli: 'apk' (APK dosyası olarak) ya da 'play' (Google Play)
   DISTRIBUTION: 'apk',
+  // true: Android'de yeni sürüm çıkınca güncellemeden oynanamaz (internet varken)
+  FORCE_UPDATE: true,
   PACKAGE_ID: 'com.nesquica.oyun',
   START_COINS: 200,
   COST_HINT: 25,
@@ -26,6 +28,7 @@ window.NQ_CONFIG = {
 
 // Uygulama ile gelen sürüm notları (en yenisi en üstte)
 window.NQ_CHANGELOG = [
+  { v: '1.0.2', notes: ['Güncellemeler artık otomatik ve zorunlu: izin verdiğin an kendiliğinden iner', 'Kurulum ekranı kapanırsa tekrar indirmeden devam eder'] },
   { v: '1.0.1', notes: ['Müzik ve sesler telefon hoparlöründe artık net duyuluyor', 'Ses ilk dokunuşta hemen açılıyor', 'iPhone desteği'] },
   { v: '1.0.0', notes: ['Nesquica yayında! 3000 bölüm, 120 durak', 'Günlük bulmaca ve günlük hediye', 'Yılbaşı Şenliği etkinliği'] },
 ];

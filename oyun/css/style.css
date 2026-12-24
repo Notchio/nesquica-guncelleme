@@ -270,3 +270,12 @@ svg { display: block; }
 .ios-steps span { line-height: 1.35; }
 .install-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 14px; background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .3); font-weight: 800; font-size: 13px; }
 .install-pill svg { width: 18px; height: 18px; }
+
+/* zorunlu güncelleme ekranı */
+.force-up { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 35%, #5b34b8, #1c0f45); animation: fade .3s ease both; }
+.fu-card { width: min(100%, 380px); text-align: center; }
+.fu-card h2 { margin: 6px 0; font-family: 'Baloo 2'; font-weight: 800; font-size: 34px; line-height: 1.05; }
+.fu-card p { font-weight: 700; opacity: .92; line-height: 1.45; }
+.fu-card .btn { width: 100%; margin-top: 16px; }
+.fu-ico { width: 76px; height: 76px; margin: 0 auto; border-radius: 24px; background: rgba(255, 255, 255, .12); display: grid; place-items: center; }
+.fu-ico svg { width: 46px; height: 46px; }

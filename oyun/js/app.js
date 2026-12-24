@@ -8,8 +8,8 @@
   const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
   const CHEERS = ['Harika!', 'Mükemmel!', 'Süper!', 'Muhteşem!', 'Bravo!', 'Şahane!', 'Efsane!'];
   const Cap = window.Capacitor;
-  const plug = n => (Cap && Cap.Plugins && Cap.Plugins[n]) || null;
-  const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+  const plug = n => (window.__NQ_TEST_PLUGINS && window.__NQ_TEST_PLUGINS[n]) || (Cap && Cap.Plugins && Cap.Plugins[n]) || null;
+  const isNative = window.__NQ_TEST_NATIVE === true || !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isStandalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   const canVibrate = isNative || (!isIOS && typeof navigator.vibrate === 'function');
@@ -557,8 +557,74 @@
   }
 
   // ---------- güncelleme ve duyurular ----------
+  // ---------- Android: zorunlu güncelleme ----------
+  // Yeni sürüm varsa ve internet açıksa oyun güncellenmeden oynanamaz. İnternet yoksa oyun açık kalır.
+  let forceEl = null, forceApp = null, forceState = '', forceBusy = false;
+  function apkAbs(u) { try { return /^https?:/i.test(u) ? u : new URL(u, C.UPDATE_URL).href; } catch (e) { return u; } }
+  function needsForced(app) {
+    return isNative && !!app && app.versionCode > C.APP_VERSION_CODE && !!app.apkUrl &&
+      (C.FORCE_UPDATE || (app.minVersionCode || 0) > C.APP_VERSION_CODE);
+  }
+  function renderForce(state, pct) {
+    forceState = state;
+    if (!forceEl) { forceEl = document.createElement('div'); forceEl.className = 'force-up'; document.body.appendChild(forceEl); }
+    const app = forceApp || {};
+    const notes = (app.notes || []).map(n => '<li>' + esc(n) + '</li>').join('');
+    const head = `<div class="fu-ico">${I.download.replace(/#fff/g, '#ffd23f')}</div>`;
+    let body = '';
+    if (state === 'start') body = `<h2>Yeni sürüm hazır</h2><p>Oynamaya devam etmek için Nesquica'yı <b>${esc(app.versionName || '')}</b> sürümüne güncelle. İlerlemen, altınların ve damgaların korunur.</p>${notes ? '<ul class="notes">' + notes + '</ul>' : ''}<button class="btn green" data-fu="go">GÜNCELLE</button>`;
+    else if (state === 'perm') body = `<h2>Bir kerelik izin</h2><p>Açılan ekranda <b>"Bu kaynaktan izin ver"</b> seçeneğini aç, sonra geri dön. Güncelleme kendiliğinden başlayacak.</p><button class="btn green" data-fu="perm">İZİN VER</button>`;
+    else if (state === 'dl') body = `<h2>Güncelleniyor</h2><p>Yeni sürüm indiriliyor…</p><div class="bar" style="margin:12px 4px"><i style="width:${pct || 0}%"></i></div><div style="font-weight:800">%${pct || 0}</div>`;
+    else if (state === 'install') body = `<h2>Son adım</h2><p>Açılan ekranda <b>Güncelle</b>'ye bas. Ekran kapandıysa aşağıdaki düğmeye bas.</p><button class="btn green" data-fu="go">KURULUMU AÇ</button>`;
+    else if (state === 'error') body = `<h2>İndirilemedi</h2><p>İnternet bağlantını kontrol edip tekrar dene.</p><button class="btn green" data-fu="go">TEKRAR DENE</button>`;
+    forceEl.innerHTML = `<div class="fu-card">${head}${body}</div>`;
+    const go = forceEl.querySelector('[data-fu="go"]'); if (go) go.onclick = () => { A('tap'); runForced(); };
+    const pm = forceEl.querySelector('[data-fu="perm"]'); if (pm) pm.onclick = () => { A('tap'); const G = plug('Guncelleyici'); if (G) G.openInstallSettings(); };
+  }
+  function showForced(app) {
+    forceApp = app;
+    if (forceEl && forceState && forceState !== 'error') return; // zaten açık
+    renderForce('start');
+  }
+  function hideForced() { if (forceEl) { forceEl.remove(); forceEl = null; forceState = ''; } }
+  async function runForced() {
+    if (forceBusy || !forceApp) return;
+    forceBusy = true;
+    const G = plug('Guncelleyici');
+    let lis = null;
+    try {
+      if (!G) { openUrl(apkAbs(forceApp.apkUrl)); return; }
+      const perm = await G.canInstall();
+      if (!perm.allowed) { renderForce('perm'); return; }
+      renderForce('dl', 0);
+      try { lis = await G.addListener('progress', d => { if (forceState === 'dl') renderForce('dl', d.percent); }); } catch (e) { }
+      await G.downloadAndInstall({ url: apkAbs(forceApp.apkUrl) });
+      renderForce('install');
+    } catch (e) {
+      renderForce('error');
+    } finally {
+      forceBusy = false;
+      if (lis && lis.remove) try { lis.remove(); } catch (e) { }
+    }
+  }
+  // izin ekranından dönünce: izin verildiyse güncellemeyi kendiliğinden başlat
+  async function forcedOnResume() {
+    if (!forceEl) return;
+    if (forceState === 'perm') {
+      const G = plug('Guncelleyici');
+      try { const perm = G ? await G.canInstall() : { allowed: false }; if (perm.allowed) runForced(); } catch (e) { }
+    }
+  }
+  function forcedCheck() {
+    const app = D().lastApp;
+    if (needsForced(app) && navigator.onLine !== false) { showForced(app); return true; }
+    if (forceEl && !needsForced(app)) hideForced();
+    return false;
+  }
+
   function appUpdateCheck(manual) {
     if (!isNative) return false;
+    if (forcedCheck()) return true;
     const app = CT.app;
     if (!app || !(app.versionCode > C.APP_VERSION_CODE)) return false;
     if (updateShown && !manual) return false;
@@ -629,10 +695,13 @@
     return true;
   }
   async function bgUpdate() {
-    if (Date.now() - lastCheck < 20 * 60 * 1000) return;
+    forcedCheck();
+    if (Date.now() - lastCheck < (forceEl ? 15 * 1000 : 20 * 60 * 1000)) return;
     lastCheck = Date.now();
     const r = await CT.check(false);
     if (r.status !== 'ok') return;
+    if (r.app !== undefined) { D().lastApp = r.app; S.save(); }
+    if (forcedCheck()) return;
     if (r.updated) {
       const parts = [];
       if (r.newLevels) parts.push(r.newLevels + ' yeni bölüm');
@@ -664,9 +733,10 @@
   document.addEventListener('touchstart', () => { }, { passive: true }); // iPhone'da basma efekti için
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { window.NQAudio.pause(); S.save(true); }
-    else { window.NQAudio.resume(); bgUpdate(); }
+    else { window.NQAudio.resume(); forcedOnResume(); bgUpdate(); }
   });
   function onBack() {
+    if (forceEl) return;
     const top = modals[modals.length - 1];
     if (top) { if (top.closable) top.close(); return; }
     if (screen === 'game' && board && board.done) return;
@@ -682,10 +752,11 @@
     if (D().level > CT.levels.length) D().level = CT.levels.length;
     window.NQAudio.setSfx(D().set.sfx); window.NQAudio.setMusic(D().set.music);
     const App = plug('App');
-    if (App) { try { App.addListener('backButton', onBack); App.addListener('pause', () => { window.NQAudio.pause(); S.save(true); }); App.addListener('resume', () => { window.NQAudio.resume(); bgUpdate(); }); } catch (e) { } }
+    if (App) { try { App.addListener('backButton', onBack); App.addListener('pause', () => { window.NQAudio.pause(); S.save(true); }); App.addListener('resume', () => { window.NQAudio.resume(); forcedOnResume(); bgUpdate(); }); } catch (e) { } }
     try { await document.fonts.load('800 20px "Baloo 2"'); await document.fonts.load('800 20px "Baloo 2"', 'ĞŞİ'); } catch (e) { }
     homeScreen();
     setupOffline();
+    forcedCheck();
     setTimeout(() => $('#splash').classList.add('hide'), 250);
     setTimeout(() => { $('#splash').remove(); }, 900);
     setTimeout(() => {
