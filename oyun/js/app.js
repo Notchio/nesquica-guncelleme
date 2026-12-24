@@ -521,14 +521,20 @@
   }
 
   // ---------- iPhone: ana ekrana ekleme rehberi ----------
+  // Safari'nin sürümüne göre adımlar (iOS 27: ≡ menüsü, iOS 26: ··· menüsü, eskiler: Paylaş düğmesi)
+  function iosSteps() {
+    const v = +((navigator.userAgent.match(/Version\/(\d+)/) || [])[1] || 0);
+    const ic = (svg) => `<span style="display:inline-block;width:22px;height:22px;vertical-align:-5px">${svg}</span>`;
+    const end = ['<b>Ana Ekrana Ekle</b>\'ye bas', 'Sağ üstte <b>Ekle</b>\'ye bas, sonra ana ekrandaki <b>Nesquica</b> simgesinden aç'];
+    if (v >= 27) return ['Alttaki adres çubuğunda, adresin <b>solundaki</b> ' + ic(I.menu3) + ' simgesine bas', 'Menünün üstündeki ' + ic(I.share) + ' <b>Paylaş</b>\'a bas', 'Sağdaki ' + ic(I.more) + ' <b>Daha Fazla</b> düğmesine bas', ...end];
+    if (v === 26) return ['Alttaki adres çubuğunun yanındaki ' + ic(I.dots) + ' düğmesine bas', ic(I.share) + ' <b>Paylaş</b>\'a bas, listeyi aşağı kaydır', ...end];
+    return ['Safari\'de alttaki ' + ic(I.share) + ' <b>Paylaş</b> düğmesine bas, listeyi aşağı kaydır', ...end];
+  }
   function iosGuide(after) {
     modal(`<div style="width:84px;margin:0 auto 8px;border-radius:20px;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,.35)"><img src="icons/icon-180.png" alt="" style="width:100%;display:block"></div>
       <h2>Nesquica'yı iPhone'una kur</h2>
       <p style="margin:0">Ana ekrana eklersen kendi simgesiyle tam ekran açılır, internetsiz oynanır ve ilerlemen güvende kalır.</p>
-      <div class="ios-steps">
-        <div><b class="n">1</b><span>Safari'de alttaki <span style="display:inline-block;width:22px;height:22px;vertical-align:-5px">${I.share}</span> <b>Paylaş</b> düğmesine bas</span></div>
-        <div><b class="n">2</b><span>Listeyi kaydır, <b>Ana Ekrana Ekle</b>'ye bas</span></div>
-        <div><b class="n">3</b><span>Sağ üstte <b>Ekle</b>'ye bas, sonra ana ekrandaki <b>Nesquica</b> simgesinden aç</span></div>
+      <div class="ios-steps">${iosSteps().map((t, i) => `<div><b class="n">${i + 1}</b><span>${t}</span></div>`).join('')}
       </div>
       <div class="btns"><button class="btn small" data-close>Anladım</button></div>`, { onClose: after });
   }
