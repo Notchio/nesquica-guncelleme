@@ -3,7 +3,8 @@
 // Mesajlar ücretsiz açık MQTT sunucuları üzerinden gider; oda kodunun son rakamı hangi sunucu olduğunu söyler.
 (function () {
   const PROTO = 1;
-  const SERVERS = window.__NQ_MP_SERVERS || [null, 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  // Herkes bunların hepsine aynı anda bağlanır; biri bozulursa oyun diğerleriyle sürer.
+  const SERVERS = window.__NQ_MP_SERVERS || [null, 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'];
   const PFX = window.__NQ_MP_PREFIX || 'nesquica-kapisma/v1/';
   const MAX = 12;
   const COLORS = ['#ff5d73', '#ff9f1c', '#f7c600', '#2fcf8a', '#21b8e8', '#5b7cfa', '#a66cff', '#ff6ec7'];
@@ -66,7 +67,10 @@
   // ---------- oturum ----------
   let pid = ss.get('nq_mp_pid'); if (!pid) { pid = rid(10); ss.set('nq_mp_pid', pid); }
   let sess = null;          // { code, srv, host, name, color, seq, q, hints:{}, cur:{}, prog:{} }
-  let mq = null;
+  let conns = [], retryT = [];   // açık sunucu bağlantıları: { srv, m, lastS, forced }
+  const seen = new Map();          // birden çok sunucudan gelen aynı mesajı bir kez işlemek için
+  let msgN = 0, lastSq = null, lastHeal = 0;
+  const BOOT = '.' + rid(6) + '.';  // her sayfa açılışında farklı: yenilenen sayfanın mesajları eskileriyle karışmasın
   let H = null;             // oda sahibiysek hakem durumu
   let st = null, stAt = 0, match = null;
   let joined = false, hostSeen = 0, view = '', board = null, gameMid = null, curLv = 0, cdFor = null;
@@ -88,31 +92,78 @@
   }
   function online() { return navigator.onLine !== false; }
 
-  // ---------- bağlantı ----------
-  async function connect(code, srv, will) {
-    const url = SERVERS[srv];
-    if (!url) throw new Error('sunucu');
-    const m = new window.NQMQ(url, { keepalive: 20, timeout: 7000, will });
-    await m.connect();
-    m.on('message', onMsg);
-    m.on('up', () => { if (H) { pubMatch(); pubState(true); } if (joined) { sendJoin(); flush(); } });
-    m.subscribe([T(code, 's'), T(code, 'm'), T(code, 'h'), T(code, 'r')].concat(H ? [T(code, 'c')] : []));
-    return m;
+  // ---------- bağlantı: aynı anda birden çok sunucu ----------
+  function dup(id) {
+    if (!id) return false;
+    if (seen.has(id)) return true;
+    seen.set(id, 1); if (seen.size > 800) seen.delete(seen.keys().next().value);
+    return false;
   }
-  function pub(k, obj, retain) { if (mq && sess) mq.publish(T(sess.code, k), obj == null ? '' : JSON.stringify(obj), retain); }
+  const willFor = code => H ? { topic: T(code, 's'), payload: '', retain: true } : { topic: T(code, 'c'), payload: JSON.stringify({ t: 'drop', id: pid }), retain: false };
+  async function openOne(code, srv) {
+    const m = new window.NQMQ(SERVERS[srv], { keepalive: 20, timeout: 8000, will: willFor(code) });
+    await m.connect();
+    if (!sess || sess.code !== code) { m.close(); throw new Error('eski oda'); }
+    const c = { srv, m, lastS: now(), forced: 0 };
+    m.on('message', (t, p, r) => onMsg(t, p, r, c));
+    m.on('up', () => { c.lastS = now(); if (H) { pubMatch(); pubState(); } else if (joined) { sendJoin(); flush(); } });
+    m.subscribe([T(code, 's'), T(code, 'm'), T(code, 'h'), T(code, 'r')].concat(H ? [T(code, 'c')] : []));
+    conns.push(c);
+    return c;
+  }
+  // biri bağlanınca devam eder, diğerleri arkada bağlanmaya çalışır
+  function connectAll(code) {
+    const list = SERVERS.map((u, i) => u ? i : 0).filter(Boolean);
+    return new Promise((res, rej) => {
+      let left = list.length, ok = false;
+      list.forEach(srv => openOne(code, srv).then(() => { left--; if (!ok) { ok = true; res(); } }, () => {
+        left--; retryLater(code, srv, 1);
+        if (!left && !ok) rej(new Error('net'));
+      }));
+    });
+  }
+  function retryLater(code, srv, n) {
+    if (n > 8) return;
+    retryT.push(setTimeout(() => {
+      if (!sess || sess.code !== code || conns.some(c => c.srv === srv)) return;
+      openOne(code, srv).then(c => c.m.emit('up'), () => retryLater(code, srv, n + 1));
+    }, Math.min(60000, 12000 * n)));
+  }
+  function pub(k, obj, retain) {
+    if (!sess || !conns.length) return;
+    if (obj && k !== 's') { obj._m = pid + BOOT + (++msgN); dup(obj._m); }
+    const txt = obj == null ? '' : JSON.stringify(obj);
+    conns.forEach(c => c.m.publish(T(sess.code, k), txt, retain));
+  }
+  // oda sahibi her 3 sn'de durum yayınlar; bir bağlantıdan uzun süre hiç durum gelmiyorsa o bağlantı bozuktur: yenile
+  function heal() {
+    if (!joined || now() - lastHeal < 2000) return;
+    lastHeal = now();
+    conns.forEach(c => {
+      if (c.m.ready && now() - c.lastS > 13000 && now() - c.forced > 30000) {
+        c.forced = now(); c.lastS = now();
+        try { c.m._kill(); c.m._down(); } catch (e) { }
+      }
+    });
+  }
 
-  function onMsg(topic, text, retained) {
+  function onMsg(topic, text, retained, c) {
     if (!sess || topic.indexOf(PFX + sess.code + '/') !== 0) return;
     const k = topic.slice(topic.lastIndexOf('/') + 1);
     if (k === 's') {
+      if (c) c.lastS = now();
       if (!text) { if (!H) hostSeen = Math.min(hostSeen, now() - 6000); return; }
       const s = parse(text); if (!s || s.v !== PROTO) return;
+      if (typeof s.sq === 'number' && lastSq != null) {
+        if (s.sq <= lastSq) return; // aynı durumun başka sunucudan gelen kopyası ya da eskisi
+        hostSeen = now();           // yeni sıra numarası: oda sahibi yayında
+      } else if (!retained) hostSeen = now();
+      if (typeof s.sq === 'number') lastSq = s.sq;
       st = s; stAt = now();
-      if (!retained) hostSeen = now();
       onState();
       return;
     }
-    const m = parse(text); if (!m) return;
+    const m = parse(text); if (!m || dup(m._m)) return;
     if (k === 'm') { match = m; onState(); }
     else if (k === 'h') onHostEvent(m);
     else if (k === 'r') showReaction(m);
@@ -126,7 +177,7 @@
   function newPlayer(id, n, c) { return { id, n, c, pts: 0, lv: 0, w: 0, b: 0, h: 0, fst: 0, on: 1, seen: now(), fin: 0, left: 0, seq: 0, found: {}, bon: {} }; }
   function hostInit(code, srv, name, color) {
     const ls = (D().mp || {}).set || {};
-    H = { code, srv, hid: pid, set: { n: N_OPTS.includes(ls.n) ? ls.n : 10, d: DIFF.some(d => d[0] === ls.d) ? ls.d : 'artan' }, ph: 'lobby', mid: null, match: null, goAt: 0, startAt: 0, endAt: 0, players: [], banned: [], firsts: {}, lastPub: 0 };
+    H = { code, srv, sq: 0, hid: pid, set: { n: N_OPTS.includes(ls.n) ? ls.n : 10, d: DIFF.some(d => d[0] === ls.d) ? ls.d : 'artan' }, ph: 'lobby', mid: null, match: null, goAt: 0, startAt: 0, endAt: 0, players: [], banned: [], firsts: {}, lastPub: 0 };
     H.players.push(newPlayer(pid, name, color));
   }
   const hp = id => H.players.find(p => p.id === id);
@@ -139,7 +190,7 @@
   function hostMsg(m) {
     if (!m || typeof m.id !== 'string') return;
     let p = hp(m.id);
-    if (m.t === 'drop') { if (p && p.on) { p.on = 0; dirty(); } return; }
+    if (m.t === 'drop') { if (p && p.on && now() - p.seen > 6000) { p.on = 0; dirty(); } return; } // başka sunucudan hâlâ haber geliyorsa kopmamıştır
     if (m.t === 'join') {
       if (m.v !== PROTO) return hello(m.id, false, 'ver');
       if (H.banned.includes(m.id)) return hello(m.id, false, 'kick');
@@ -147,6 +198,7 @@
       const n = uniqueName(cleanName(m.n), m.id), c = cleanColor(m.c);
       if (!p) { p = newPlayer(m.id, n, c); H.players.push(p); }
       else { p.n = n; p.c = c; p.left = 0; }
+      if (typeof m.s === 'number' && m.s >= 0 && m.s < p.seq) p.seq = m.s;
       p.on = 1; p.seen = now();
       hello(m.id, true); dirty(); return;
     }
@@ -180,7 +232,11 @@
         if (!f.includes(w) && f.length < 40) { f.push(w); p.pts += PTS.bonus; p.b++; }
       } else if (ty === 'd' && lv === p.lv) {
         p.lv++; p.pts += PTS.level;
-        if (H.firsts[lv] == null) { H.firsts[lv] = p.id; p.pts += PTS.first; p.fst++; pub('h', { t: 'first', id: p.id, lv, n: p.n }); }
+        if (H.firsts[lv] == null) {
+          H.firsts[lv] = p.id; p.pts += PTS.first; p.fst++;
+          pub('h', { t: 'first', id: p.id, lv, n: p.n });
+          if (p.id === H.hid && view === 'game') setTimeout(() => flashMsg('İlk sen bitirdin! +' + PTS.first, true), 0);
+        }
         if (p.lv >= H.match.lv.length && !p.fin) { p.fin = Math.max(1, now() - H.startAt); if (!H.endAt) H.endAt = now() + GRACE; }
       } else if (ty === 'h') p.h++;
     }
@@ -190,8 +246,9 @@
   function dirty() { if (!dirtyT) dirtyT = setTimeout(() => { dirtyT = 0; pubState(); }, 120); }
   function stateObj() {
     const t = now();
+    H.sq = (H.sq || 0) + 1;
     const s = {
-      v: PROTO, hid: H.hid, ph: H.ph, set: H.set, mid: H.mid,
+      v: PROTO, sq: H.sq, hid: H.hid, ph: H.ph, set: H.set, mid: H.mid,
       p: H.players.map(p => [p.id, p.n, p.c, p.pts, p.lv, p.w, p.b, p.on ? 1 : 0, p.fin, p.left ? 1 : 0, p.fst]),
       a: Object.fromEntries(H.players.map(p => [p.id, p.seq])),
     };
@@ -203,10 +260,13 @@
     if (!H) return;
     clearTimeout(dirtyT); dirtyT = 0;
     H.lastPub = now();
-    pub('s', stateObj(), true);
+    const s = stateObj();
+    pub('s', s, true);
     ss.set('nq_mp_host', H);
+    lastSq = s.sq; st = s; stAt = now(); hostSeen = now(); // oda sahibinin kendi ekranı sunucuyu beklemesin
+    if (joined) onState();
   }
-  function pubMatch() { if (H && H.match) pub('m', H.match, true); }
+  function pubMatch() { if (H && H.match) { match = H.match; pub('m', H.match, true); } }
   function hostTick() {
     if (!H) return;
     const t = now();
@@ -251,7 +311,7 @@
   // =====================================================================
   // OYUNCU (oda sahibi dahil herkes)
   // =====================================================================
-  function sendJoin() { pub('c', { t: 'join', id: pid, n: sess.name, c: sess.color, v: PROTO }); }
+  function sendJoin() { pub('c', { t: 'join', id: pid, n: sess.name, c: sess.color, v: PROTO, s: sess.seq || 0 }); }
   function send(ty, lv, w) {
     if (!sess) return;
     sess.seq = (sess.seq || 0) + 1;
@@ -261,6 +321,7 @@
   function flush() {
     clearTimeout(flushT);
     if (!sess || !sess.q.length) return;
+    if (H) { hostMsg({ t: 'ev', id: pid, q: sess.q.slice(0, 40) }); return; } // hakem kendi hamlesini doğrudan işler
     pub('c', { t: 'ev', id: pid, q: sess.q.slice(0, 40) });
     flushT = setTimeout(flush, 2500); // onay gelene kadar tekrar gönder
   }
@@ -310,7 +371,7 @@
       return;
     }
     const ack = (st.a || {})[pid] || 0;
-    if (sess.q.length && sess.q[0][0] <= ack) { sess.q = sess.q.filter(e => e[0] > ack); saveSess(); if (!sess.q.length) clearTimeout(flushT); }
+    if (sess.q.length && sess.q[0][0] <= ack) { sess.q = sess.q.filter(e => e[0] > ack); saveSess(); if (!sess.q.length) clearTimeout(flushT); else if (H) flush(); }
     // katılan / ayrılan bildirimi
     const ids = players.filter(p => !p.left).map(p => p.id);
     if (lastIds && st.ph === 'lobby') {
@@ -334,11 +395,15 @@
     if (H) hostTick();
     // oda sahibinden haber yoksa
     const ban = $('#mp-ban');
+    heal();
     if (!H && joined) {
       const gone = now() - hostSeen;
       if (ban) {
-        if (gone > 10000) { ban.textContent = gone > 60000 ? 'Oda sahibi geri gelmedi. Çıkıp yeni oda kurabilirsin.' : 'Oda sahibinin bağlantısı koptu, bekleniyor…'; ban.classList.add('on', 'warn'); }
-        else if (ban.classList.contains('warn')) ban.classList.remove('on', 'warn');
+        if (gone > 10000) {
+          const up = conns.some(c => c.m.ready);
+          ban.textContent = !up ? 'İnternet koptu, yeniden bağlanıyor…' : gone > 90000 ? 'Oda sahibine ulaşılamıyor' : 'Bağlantı yenileniyor, puanların kaybolmaz…';
+          ban.classList.add('on', 'warn');
+        } else if (ban.classList.contains('warn')) ban.classList.remove('on', 'warn');
       }
     }
     if (view === 'game') updateClock();
@@ -421,32 +486,27 @@
     const me = readEntry(); if (!me) return;
     if (!online()) { entryScreen(null, 'İnternet bağlantın yok gibi görünüyor. Bağlanınca tekrar dene.'); return; }
     busy('Oda kuruluyor…');
-    for (let srv = 1; srv < SERVERS.length; srv++) {
-      if (!SERVERS[srv]) continue;
-      let code = ''; for (let i = 0; i < 4; i++) code += CODE_CH[Math.floor(Math.random() * CODE_CH.length)];
-      code += srv;
-      sess = { code, srv, host: true, name: me.n, color: me.color, seq: 0, q: [], hints: {}, cur: {}, prog: {} };
-      hostInit(code, srv, me.n, me.color);
-      try {
-        mq = await connect(code, srv, { topic: T(code, 's'), payload: '', retain: true });
-      } catch (e) { mq = null; H = null; sess = null; continue; }
-      joined = true; hostSeen = now(); saveSess(); setUrl(code);
-      startLoops(); pubState();
-      return;
-    }
-    entryScreen(null, 'Sunuculara şu an ulaşılamıyor. Birazdan tekrar dene.');
+    let code = ''; for (let i = 0; i < 4; i++) code += CODE_CH[Math.floor(Math.random() * CODE_CH.length)];
+    code += '2'; // son rakam eski sürümler için (onlar yalnız bu sunucuya bağlanır)
+    sess = { code, srv: 2, host: true, name: me.n, color: me.color, seq: 0, q: [], hints: {}, cur: {}, prog: {} };
+    hostInit(code, 2, me.n, me.color);
+    lastSq = null;
+    try { await connectAll(code); }
+    catch (e) { endSession(true); entryScreen(null, 'Sunuculara şu an ulaşılamıyor. İnternetini kontrol edip birazdan tekrar dene.'); return; }
+    joined = true; hostSeen = now(); saveSess(); setUrl(code);
+    startLoops(); pubState();
   }
   async function joinRoom(code, resume) {
     let me = resume ? { n: resume.name, color: resume.color } : readEntry();
     if (!me) return;
     code = normCode(code);
-    if (!/^[BCDFGHJKLMNPRSTVYZ]{4}[1-9]$/.test(code) || !SERVERS[+code[4]]) { if (!resume) { const i = $('#mp-code'); if (i) { i.classList.remove('shake'); void i.offsetWidth; i.classList.add('shake'); } APP().toast('Oda kodu 4 harf ve 1 rakamdan oluşur'); } else entryScreen(null, 'Oda kodu hatalı.'); return; }
+    if (!/^[BCDFGHJKLMNPRSTVYZ]{4}[1-9]$/.test(code)) { if (!resume) { const i = $('#mp-code'); if (i) { i.classList.remove('shake'); void i.offsetWidth; i.classList.add('shake'); } APP().toast('Oda kodu 4 harf ve 1 rakamdan oluşur'); } else entryScreen(null, 'Oda kodu hatalı.'); return; }
     try { if (JSON.parse(localStorage.getItem('nq_mp_ban') || '[]').includes(code)) { entryScreen(null, 'Oda sahibi seni bu odadan çıkarmış, tekrar giremezsin.'); return; } } catch (e) { }
     if (!online()) { entryScreen(code, 'İnternet bağlantın yok gibi görünüyor. Bağlanınca tekrar dene.'); return; }
     if (view === 'entry') busy('Odaya bağlanıyor…');
-    const srv = +code[4];
-    sess = resume || { code, srv, host: false, name: me.n, color: me.color, seq: 0, q: [], hints: {}, cur: {}, prog: {} };
-    try { mq = await connect(code, srv, { topic: T(code, 'c'), payload: JSON.stringify({ t: 'drop', id: pid }), retain: false }); }
+    sess = resume || { code, srv: +code[4], host: false, name: me.n, color: me.color, seq: 0, q: [], hints: {}, cur: {}, prog: {} };
+    st = null; lastSq = null;
+    try { await connectAll(code); }
     catch (e) { failJoin('net'); return; }
     startLoops();
     // oda var mı? (oda sahibi durumu kalıcı yayınlar) — sonra katıl
@@ -462,8 +522,8 @@
     tryJoin();
   }
   async function resumeHost(snap, s) {
-    sess = s; H = snap; H.lastPub = 0;
-    try { mq = await connect(s.code, s.srv, { topic: T(s.code, 's'), payload: '', retain: true }); }
+    sess = s; H = snap; H.lastPub = 0; lastSq = null;
+    try { await connectAll(s.code); }
     catch (e) { endSession(true); entryScreen(null, 'Sunucuya bağlanamadık. İnternetini kontrol edip tekrar dene.'); return; }
     joined = true; hostSeen = now(); startLoops(); pubMatch(); pubState();
   }
@@ -730,7 +790,8 @@
   function sendReact(i) {
     if (now() - lastReact < 900) return;
     lastReact = now();
-    pub('r', { id: pid, e: i, n: sess.name });
+    const m = { id: pid, e: i, n: sess.name };
+    pub('r', m); showReaction(m);
   }
   function showReaction(m) {
     const e = REACT[m.e]; if (!e || !st) return;
@@ -758,7 +819,8 @@
   // ---------- çıkış ----------
   function endSession(keepView) {
     stopLoops();
-    if (mq) { const m = mq; mq = null; m.close(); }
+    const cs = conns; conns = []; cs.forEach(c => { try { c.m.close(); } catch (e) { } });
+    retryT.forEach(clearTimeout); retryT = []; seen.clear(); lastSq = null;
     destroyBoard();
     const cd = $('.mp-cd'); if (cd) cd.remove();
     H = null; st = null; match = null; joined = false; sess = null; gameMid = null; cdFor = null; lastIds = null; view = keepView ? view : '';
@@ -859,7 +921,7 @@
     // başka bir ekrana geçilirse (ör. ana menü) odayı düzgünce bırak
     left(name) { if (name === 'mp' || name === 'game') return; if (sess) leave(); view = ''; destroyBoard(); },
     active() { return !!sess; },
-    _debug: () => ({ pid, sess, H, st, match, view, joined, curLv }),
+    _debug: () => ({ pid, sess, H, st, match, view, joined, curLv, conns: conns.map(c => ({ srv: c.srv, ready: c.m.ready, lastS: now() - c.lastS })) }),
     _pick: pickLevels,
   };
 })();

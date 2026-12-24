@@ -1,14 +1,14 @@
 {
   "contentVersion": 1,
   "app": {
-    "versionCode": 5,
-    "versionName": "1.0.4",
+    "versionCode": 6,
+    "versionName": "1.0.5",
     "notes": [
-      "Yeni: Kapışma! Oda kur, bağlantıyı arkadaşlarına at, aynı kelimelerde canlı yarışın",
-      "Canlı puan tablosu, tepkiler ve sonuç kürsüsü"
+      "Kapışma bağlantısı çok daha sağlam",
+      "Maçtan çıkıp dönen oyuncunun puanları artık sayılıyor"
     ],
-    "apkUrl": "apk/nesquica-1.0.4.apk",
-    "minVersionCode": 5
+    "apkUrl": "apk/nesquica-1.0.5.apk",
+    "minVersionCode": 6
   },
   "packs": [],
   "events": [],

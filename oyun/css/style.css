@@ -521,3 +521,4 @@ button:focus-visible { outline: 3px solid #ffd24a; outline-offset: 2px; }
   .mp-banner div span { display: none; }
   .mp-banner b { font-size: 17px; }
 }
+#scr-game .mp-ban { top: calc(var(--sat) + 120px); font-size: 12px; padding: 4px 12px; background: rgba(255, 120, 60, .95); }
