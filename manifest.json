@@ -1,14 +1,14 @@
 {
   "contentVersion": 1,
   "app": {
-    "versionCode": 2,
-    "versionName": "1.0.1",
+    "versionCode": 3,
+    "versionName": "1.0.2",
     "notes": [
-      "Müzik ve sesler telefon hoparlöründe artık net duyuluyor",
-      "Ses ilk dokunuşta hemen açılıyor"
+      "Güncellemeler artık otomatik: izin verdiğin an kendiliğinden iner",
+      "Müzik ve sesler telefon hoparlöründe net duyuluyor"
     ],
-    "apkUrl": "apk/nesquica-1.0.1.apk",
-    "minVersionCode": 1
+    "apkUrl": "apk/nesquica-1.0.2.apk",
+    "minVersionCode": 3
   },
   "packs": [],
   "events": [],
