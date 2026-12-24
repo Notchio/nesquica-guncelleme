@@ -11,10 +11,13 @@ p{opacity:.88;max-width:420px;margin:10px auto}.k{font-size:14px}[hidden]{displa
 <body><div><img src="oyun/icons/icon-180.png" alt=""><h1>Nesquica</h1><p>Türkçe kelime bulmaca oyunu</p>
 <div id="ios"><a class="b ios" href="oyun/">iPhone'da aç</a>
 <p class="k">Açılan sayfada adres çubuğunun solundaki <b>≡</b> simgesine bas → <b>Paylaş</b> → <b>Daha Fazla</b> → <b>Ana Ekrana Ekle</b>. Oyun da bu adımları sana gösterecek.</p></div>
+<div id="pc"><a class="b ios" href="oyun/">Bilgisayarda oyna</a>
+<p class="k">Chrome, Edge veya Brave'de adres çubuğundaki <b>yükle</b> simgesine basarsan bilgisayarına uygulama olarak kurulur ve internetsiz çalışır.</p></div>
 <div id="and"><a class="b" href="apk/nesquica-1.0.2.apk">Android için indir</a>
 <p class="k">İndirdikten sonra dosyaya dokun ve kur. Telefon izin isterse "bu kaynaktan izin ver" de.</p></div></div>
 <script>
 var ua=navigator.userAgent,ios=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),and=/Android/i.test(ua);
-if(ios)document.getElementById('and').hidden=true;
-if(and)document.getElementById('ios').hidden=true;
+if(ios){document.getElementById('and').hidden=true;document.getElementById('pc').hidden=true;}
+else if(and){document.getElementById('ios').hidden=true;document.getElementById('pc').hidden=true;}
+else{document.getElementById('ios').hidden=true;}
 </script></body></html>
