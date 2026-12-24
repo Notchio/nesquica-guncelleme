@@ -1,14 +1,15 @@
 {
   "contentVersion": 1,
   "app": {
-    "versionCode": 3,
-    "versionName": "1.0.2",
+    "versionCode": 4,
+    "versionName": "1.0.3",
     "notes": [
-      "Güncellemeler artık otomatik: izin verdiğin an kendiliğinden iner",
-      "Müzik ve sesler telefon hoparlöründe net duyuluyor"
+      "Müziği ve efekt sesini oyunun içinden ayarlayabilirsin",
+      "Kayıt sistemi güçlendirildi, yedek kodu eklendi",
+      "Küçük görünüm düzeltmeleri"
     ],
-    "apkUrl": "apk/nesquica-1.0.2.apk",
-    "minVersionCode": 3
+    "apkUrl": "apk/nesquica-1.0.3.apk",
+    "minVersionCode": 4
   },
   "packs": [],
   "events": [],

@@ -2,8 +2,8 @@
 // Yeni bir sürüm yayınlarken APP_VERSION_CODE değerini 1 artır (Android versionCode ile aynı olmalı).
 window.NQ_CONFIG = {
   APP_NAME: 'Nesquica',
-  APP_VERSION: '1.0.2',
-  APP_VERSION_CODE: 3,
+  APP_VERSION: '1.0.3',
+  APP_VERSION_CODE: 4,
   // Uygulamanın paketle gelen içerik sürümü
   BUNDLED_CONTENT_VERSION: 1,
   // İçerik güncelleme adresi (manifest.json). Boşsa güncelleme denetlenmez.
@@ -28,7 +28,8 @@ window.NQ_CONFIG = {
 
 // Uygulama ile gelen sürüm notları (en yenisi en üstte)
 window.NQ_CHANGELOG = [
-  { v: '1.0.2', notes: ['Güncellemeler artık otomatik ve zorunlu: izin verdiğin an kendiliğinden iner', 'Kurulum ekranı kapanırsa tekrar indirmeden devam eder'] },
+  { v: '1.0.3', notes: ['Oyunun içinden müzik ve efekt sesini ayarlayabilirsin', 'Kayıt sistemi güçlendirildi, yedek kodu eklendi', 'Görünüm düzeltmeleri, bilgisayarda yan yana oyun ekranı'] },
+  { v: '1.0.2', notes: ['Güncellemeler artık kendiliğinden iner', 'Kurulum ekranı kapanırsa tekrar indirmeden devam eder'] },
   { v: '1.0.1', notes: ['Müzik ve sesler telefon hoparlöründe artık net duyuluyor', 'Ses ilk dokunuşta hemen açılıyor', 'iPhone desteği'] },
   { v: '1.0.0', notes: ['Nesquica yayında! 3000 bölüm, 120 durak', 'Günlük bulmaca ve günlük hediye', 'Yılbaşı Şenliği etkinliği'] },
 ];

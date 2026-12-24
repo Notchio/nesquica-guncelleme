@@ -200,7 +200,7 @@
     show('game');
     const el = $('#scr-game');
     refreshBg = () => setBg(info.place, info.pi, 0.47); refreshBg();
-    el.innerHTML = '<div class="topshade"></div>' + topbar(backBtn, esc(info.title), esc(info.sub), coinsHtml()) + '<div class="bwrap" style="flex:1;display:flex;flex-direction:column;min-height:0;position:relative"></div>';
+    el.innerHTML = '<div class="topshade"></div>' + topbar(backBtn, esc(info.title), esc(info.sub), '<div class="tb-right"><button class="ibtn sm" data-act="settings" aria-label="Ayarlar">' + I.gear + '</button>' + coinsHtml() + '</div>') + '<div class="bwrap" style="flex:1;display:flex;flex-direction:column;min-height:0;position:relative"></div>';
     const wrap = $('.bwrap', el);
     if (!D().lps) D().lps = {};
     const saved = D().lps[info.key] || (D().lp && D().lp.key === info.key ? D().lp : null);
@@ -481,28 +481,54 @@
   }
 
   // ---------- AYARLAR ----------
+  function applyAudio() {
+    const s = D().set;
+    s.music = s.musicVol > 0; s.sfx = s.sfxVol > 0;
+    window.NQAudio.setMusicVolume(s.musicVol / 100);
+    window.NQAudio.setSfxVolume(s.sfxVol / 100);
+  }
   function settingsModal() {
     const s = D().set;
+    const vol = (k, icon, label) => `<div class="vol-row"><button class="lbl" data-mute="${k}" aria-label="${label} aç/kapat">${icon}<span>${label}</span></button>
+      <input type="range" min="0" max="100" step="5" value="${s[k]}" data-vol="${k}" aria-label="${label} seviyesi" style="--p:${s[k]}%"><span class="vv">${s[k] ? s[k] + '%' : 'Kapalı'}</span></div>`;
     const row = (k, icon, label) => `<div class="toggle-row"><div class="lbl">${icon}${label}</div><button class="sw ${s[k] ? 'on' : ''}" data-t="${k}" aria-label="${label}"></button></div>`;
+    const t = new Date(D().savedAt || Date.now());
     const m = modal(`<h2>Ayarlar</h2>
-      ${row('music', I.music, 'Müzik')}${row('sfx', I.sound, 'Ses efektleri')}${canVibrate ? row('vib', I.vib, 'Titreşim') : ''}
+      ${vol('musicVol', I.music, 'Müzik')}${vol('sfxVol', I.sound, 'Efektler')}${canVibrate ? row('vib', I.vib, 'Titreşim') : ''}
       <div class="btns">
         <button class="btn small purple" data-how>Nasıl oynanır?</button>
+        <button class="btn small ghost" data-backup>${I.download.replace('<svg', '<svg width="22" height="22"')} Kayıt yedeği</button>
         <button class="btn small ghost" data-upd>${I.refresh.replace('<svg', '<svg width="22" height="22"')} Güncellemeleri denetle</button>
         <button class="btn small ghost" data-reset>${I.trash.replace('<svg', '<svg width="22" height="22"')} İlerlemeyi sıfırla</button>
       </div>
-      <div class="ver">Nesquica ${C.APP_VERSION} (${C.APP_VERSION_CODE}) · İçerik v${CT.version} · ${CT.levels.length} bölüm</div>`);
+      <div class="ver">Kayıt güvende · Bölüm ${D().level + 1} · son kayıt ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}<br>Nesquica ${C.APP_VERSION} (${C.APP_VERSION_CODE}) · İçerik v${CT.version} · ${CT.levels.length} bölüm</div>`);
+    m.el.classList.add('set-m');
+    const last = { musicVol: s.musicVol || 70, sfxVol: s.sfxVol || 80 };
+    let tapT = 0;
+    const setVol = (k, v) => {
+      s[k] = v; if (v > 0) last[k] = v;
+      const inp = $(`[data-vol="${k}"]`, m.el); inp.value = v; inp.style.setProperty('--p', v + '%');
+      inp.parentNode.querySelector('.vv').textContent = v ? v + '%' : 'Kapalı';
+      applyAudio(); S.save();
+      if (k === 'sfxVol' && v > 0 && Date.now() - tapT > 120) { tapT = Date.now(); A('letter', 2); }
+    };
+    m.el.querySelectorAll('[data-vol]').forEach(inp => {
+      inp.addEventListener('input', () => { window.NQAudio.unlock(); setVol(inp.dataset.vol, +inp.value); });
+    });
+    m.el.querySelectorAll('[data-mute]').forEach(b => b.onclick = () => { const k = b.dataset.mute; setVol(k, s[k] > 0 ? 0 : last[k]); });
     m.el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
       const k = b.dataset.t; s[k] = !s[k]; b.classList.toggle('on', s[k]); S.save();
-      window.NQAudio.setMusic(s.music); window.NQAudio.setSfx(s.sfx); A('tap'); if (k === 'vib' && s.vib) buzz(20);
+      A('tap'); if (k === 'vib' && s.vib) buzz(20);
     });
     $('[data-how]', m.el).onclick = () => { m.close(); howModal(); };
+    $('[data-backup]', m.el).onclick = () => { m.close(); backupModal(); };
     $('[data-upd]', m.el).onclick = async (e) => {
       const b = e.currentTarget; b.disabled = true;
       const r = await CT.check(true);
       b.disabled = false;
+      if (r.status === 'ok' && r.app !== undefined) { D().lastApp = r.app; S.save(); }
       if (r.status === 'nourl') toast('Güncelleme adresi henüz ayarlanmadı');
-      else if (r.status === 'offline') toast('İnternet yok. Bağlanınca otomatik denetlenir');
+      else if (r.status === 'offline') toast('İnternet yok. Bağlanınca kendiliğinden denetlenir');
       else if (r.status === 'error') toast('Güncelleme sunucusuna ulaşılamadı');
       else if (r.updated) { toast(r.newLevels ? r.newLevels + ' yeni bölüm yüklendi!' : 'Yeni içerik yüklendi!'); m.close(); homeScreen(); }
       else toast('Her şey güncel');
@@ -513,6 +539,33 @@
       const c = modal(`<h2>Emin misin?</h2><p>Tüm bölümler, altınlar ve damgalar silinir. Bu geri alınamaz.</p>
         <div class="btns"><button class="btn small" style="background:linear-gradient(#ff7b8a,#e84a5f);box-shadow:0 5px 0 #a8253a" data-yes>Evet, sıfırla</button><button class="btn small ghost" data-close>Vazgeç</button></div>`);
       $('[data-yes]', c.el).onclick = () => { S.reset(); c.close(); D().seenVer = C.APP_VERSION; S.save(true); updateCoins(); homeScreen(); toast('İlerleme sıfırlandı'); };
+    };
+  }
+  // ---- Kayıt yedeği: kodu sakla, gerekirse başka cihazda ya da yeniden kurulumda geri yükle ----
+  function backupModal() {
+    S.save(true);
+    const code = S.exportCode();
+    const m = modal(`<h2>Kayıt yedeği</h2>
+      <p style="margin:0 0 10px">Kaydın zaten otomatik olarak saklanıyor. Bu kod ek bir güvence: Kendine mesaj olarak gönderip sakla. Uygulamayı silip yeniden kurarsan ya da başka bir cihazda (bilgisayar, iPhone) oynarsan bu kodla kaldığın yerden devam edersin.</p>
+      <textarea class="code" readonly rows="3">${code}</textarea>
+      <div class="btns" style="margin-top:10px"><button class="btn green" data-copy>KODU KOPYALA</button></div>
+      <h3 style="margin-top:22px">Koddan geri yükle</h3>
+      <textarea class="code" rows="3" data-in placeholder="NQ1- ile başlayan kodu buraya yapıştır"></textarea>
+      <div class="btns" style="margin-top:10px"><button class="btn small purple" data-load>GERİ YÜKLE</button></div>`);
+    const ta = $('textarea[readonly]', m.el);
+    $('[data-copy]', m.el).onclick = async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(code); ok = true; } catch (e) { }
+      if (!ok) { try { ta.focus(); ta.select(); ok = document.execCommand('copy'); } catch (e) { } }
+      toast(ok ? 'Kod kopyalandı. Kendine mesaj olarak gönder.' : 'Kodu seçip kendin kopyala');
+    };
+    $('[data-load]', m.el).onclick = () => {
+      const o = S.parseCode($('[data-in]', m.el).value);
+      if (!o) { toast('Bu kod geçersiz. NQ1- ile başlayan kodun tamamını yapıştır'); return; }
+      m.close();
+      const c = modal(`<h2>Kayıt yüklensin mi?</h2><p>Koddaki kayıt: <b>Bölüm ${o.level + 1}</b>, <b>${o.coins} altın</b>.<br>Şu anki ilerlemen (Bölüm ${D().level + 1}) bununla değişecek.</p>
+        <div class="btns"><button class="btn green" data-yes>EVET, YÜKLE</button><button class="btn small ghost" data-close>Vazgeç</button></div>`);
+      $('[data-yes]', c.el).onclick = () => { S.applyCode(o); c.close(); updateCoins(); homeScreen(); toast('Kayıt yüklendi! Bölüm ' + (o.level + 1) + '\'den devam ediyorsun'); };
     };
   }
   function howModal() {
@@ -578,8 +631,8 @@
     const notes = (app.notes || []).map(n => '<li>' + esc(n) + '</li>').join('');
     const head = `<div class="fu-ico">${I.download.replace(/#fff/g, '#ffd23f')}</div>`;
     let body = '';
-    if (state === 'start') body = `<h2>Yeni sürüm hazır</h2><p>Oynamaya devam etmek için Nesquica'yı <b>${esc(app.versionName || '')}</b> sürümüne güncelle. İlerlemen, altınların ve damgaların korunur.</p>${notes ? '<ul class="notes">' + notes + '</ul>' : ''}<button class="btn green" data-fu="go">GÜNCELLE</button>`;
-    else if (state === 'perm') body = `<h2>Bir kerelik izin</h2><p>Açılan ekranda <b>"Bu kaynaktan izin ver"</b> seçeneğini aç, sonra geri dön. Güncelleme kendiliğinden başlayacak.</p><button class="btn green" data-fu="perm">İZİN VER</button>`;
+    if (state === 'start') body = `<h2>Yeni sürüm geldi!</h2><p>Nesquica <b>${esc(app.versionName || '')}</b> hazır. Birkaç saniyede iner, ilerlemen aynen kalır.</p>${notes ? '<ul class="notes">' + notes + '</ul>' : ''}<button class="btn green" data-fu="go">GÜNCELLE</button>`;
+    else if (state === 'perm') body = `<h2>Bir kerelik izin</h2><p>Açılan ekranda <b>"Bu kaynaktan izin ver"</b> seçeneğini aç ve geri dön. Güncelleme kendiliğinden başlar.</p><button class="btn green" data-fu="perm">İZİN VER</button>`;
     else if (state === 'dl') body = `<h2>Güncelleniyor</h2><p>Yeni sürüm indiriliyor…</p><div class="bar" style="margin:12px 4px"><i style="width:${pct || 0}%"></i></div><div style="font-weight:800">%${pct || 0}</div>`;
     else if (state === 'install') body = `<h2>Son adım</h2><p>Açılan ekranda <b>Güncelle</b>'ye bas. Ekran kapandıysa aşağıdaki düğmeye bas.</p><button class="btn green" data-fu="go">KURULUMU AÇ</button>`;
     else if (state === 'error') body = `<h2>İndirilemedi</h2><p>İnternet bağlantını kontrol edip tekrar dene.</p><button class="btn green" data-fu="go">TEKRAR DENE</button>`;
@@ -602,6 +655,7 @@
       if (!G) { openUrl(apkAbs(forceApp.apkUrl)); return; }
       const perm = await G.canInstall();
       if (!perm.allowed) { renderForce('perm'); return; }
+      S.save(true); S.writeAll();
       renderForce('dl', 0);
       try { lis = await G.addListener('progress', d => { if (forceState === 'dl') renderForce('dl', d.percent); }); } catch (e) { }
       await G.downloadAndInstall({ url: apkAbs(forceApp.apkUrl) });
@@ -663,6 +717,7 @@
         return;
       }
     } catch (e) { }
+    S.save(true); S.writeAll();
     const pm = modal(`<h2>Güncelleniyor</h2><p>Yeni sürüm indiriliyor…</p>
       <div class="bar" style="margin:10px 6px"><i style="width:0%"></i></div><div class="pct" style="font-weight:800">%0</div>`, { closable: false });
     let lis = null;
@@ -735,7 +790,7 @@
     else if (a === 'iosguide') iosGuide();
   });
   document.addEventListener('pointerdown', () => window.NQAudio.unlock(), { once: true });
-  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('contextmenu', e => { if (!e.target.closest('textarea, input')) e.preventDefault(); });
   document.addEventListener('touchstart', () => { }, { passive: true }); // iPhone'da basma efekti için
   // Fareyle tıklanan düğme odakta kalmasın (yoksa Enter/Boşluk o düğmeye de basar)
   document.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
@@ -769,13 +824,14 @@
     await S.init();
     CT.build();
     if (D().level > CT.levels.length) D().level = CT.levels.length;
-    window.NQAudio.setSfx(D().set.sfx); window.NQAudio.setMusic(D().set.music);
+    applyAudio();
     const App = plug('App');
     if (App) { try { App.addListener('backButton', onBack); App.addListener('pause', () => { window.NQAudio.pause(); S.save(true); }); App.addListener('resume', () => { window.NQAudio.resume(); forcedOnResume(); bgUpdate(); }); } catch (e) { } }
     try { await document.fonts.load('800 20px "Baloo 2"'); await document.fonts.load('800 20px "Baloo 2"', 'ĞŞİ'); } catch (e) { }
     homeScreen();
     setupOffline();
     forcedCheck();
+    if (S.info.recovered) setTimeout(() => toast('Kaydın geri getirildi: Bölüm ' + (D().level + 1) + '\'den devam ediyorsun'), 1200);
     setTimeout(() => $('#splash').classList.add('hide'), 250);
     setTimeout(() => { $('#splash').remove(); }, 900);
     setTimeout(() => {

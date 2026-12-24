@@ -2,6 +2,7 @@
 (function () {
   let ctx = null, master = null, sfxGain = null, musicGain = null;
   let musicOn = true, sfxOn = true, musicTimer = null, bar = 0, nextBarTime = 0;
+  let musicVol = 0.7, sfxVol = 0.8;
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
   const BEAT = 0.68;            // ~88 vuruş/dk
   const BAR = BEAT * 4;
@@ -16,7 +17,7 @@
     comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.2;
     master = ctx.createGain(); master.gain.value = 1.0;
     master.connect(comp); comp.connect(ctx.destination);
-    sfxGain = ctx.createGain(); sfxGain.gain.value = 0.8; sfxGain.connect(master);
+    sfxGain = ctx.createGain(); sfxGain.gain.value = sfxVol; sfxGain.connect(master);
     musicGain = ctx.createGain(); musicGain.gain.value = 0.0; musicGain.connect(master);
     return ctx;
   }
@@ -110,7 +111,7 @@
   function startMusic() {
     const c = ensure(); if (!c || musicTimer) return;
     musicGain.gain.cancelScheduledValues(c.currentTime);
-    musicGain.gain.setTargetAtTime(0.75, c.currentTime, 0.8);
+    musicGain.gain.setTargetAtTime(1.05 * musicVol, c.currentTime, 0.8);
     nextBarTime = c.currentTime + 0.1;
     scheduleBars();
     musicTimer = setInterval(scheduleBars, 500);
@@ -125,8 +126,21 @@
     play(name, arg) { try { S[name] && S[name](arg); } catch (e) { } },
     setMusic(on) { musicOn = on; if (on) { if (ctx) startMusic(); } else stopMusic(); },
     setSfx(on) { sfxOn = on; },
+    // ses seviyeleri 0..1 (0 = kapalı)
+    setMusicVolume(v) {
+      musicVol = Math.max(0, Math.min(1, v));
+      musicOn = musicVol > 0;
+      if (!musicOn) { stopMusic(); return; }
+      if (ctx) { if (!musicTimer) startMusic(); else musicGain.gain.setTargetAtTime(1.05 * musicVol, ctx.currentTime, 0.15); }
+    },
+    setSfxVolume(v) {
+      sfxVol = Math.max(0, Math.min(1, v));
+      sfxOn = sfxVol > 0;
+      if (sfxGain) sfxGain.gain.setTargetAtTime(sfxVol, ctx.currentTime, 0.05);
+    },
     pause() { stopMusic(); if (ctx && ctx.state === 'running') ctx.suspend(); },
     resume() { if (ctx) { try { ctx.resume(); } catch (e) { } } if (musicOn && ctx) startMusic(); },
     state() { return ctx ? ctx.state : 'none'; },
+    levels() { return ctx ? { muzik: +musicGain.gain.value.toFixed(2), efekt: +sfxGain.gain.value.toFixed(2), calan: !!musicTimer } : null; },
   };
 })();
