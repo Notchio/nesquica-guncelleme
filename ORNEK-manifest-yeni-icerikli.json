@@ -1,0 +1,17 @@
+{
+  "contentVersion": 2,
+  "app": {
+    "versionCode": 1,
+    "versionName": "1.0.0",
+    "notes": [],
+    "apkUrl": "",
+    "minVersionCode": 1
+  },
+  "packs": ["paketler/paket-2.json"],
+  "eventsUrl": "ornek-etkinlikler.json",
+  "news": {
+    "id": "duyuru-2027-01",
+    "title": "4 yeni durak geldi!",
+    "text": "Lofoten Adaları, Granada, Krakov ve Zürih seni bekliyor. 100 yeni bölüm eklendi."
+  }
+}
