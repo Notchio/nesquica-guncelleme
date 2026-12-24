@@ -93,6 +93,7 @@
     return p;
   }
   window.addEventListener('resize', () => { bgKey = ''; refreshBg(); });
+  function bgFor(place, pi, horizon) { refreshBg = () => setBg(place, pi, horizon); refreshBg(); }
   let refreshBg = () => { };
 
   // ---------- pencereler ----------
@@ -122,6 +123,7 @@
       if (old && (screen === 'map' || screen === 'pass')) { old.querySelectorAll('canvas').forEach(c => { c.width = 0; c.height = 0; }); old.innerHTML = ''; }
     }
     screen = name;
+    if (window.NQMP) window.NQMP.left(name);
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === 'scr-' + name));
   }
   function topbar(left, title, sub, right) {
@@ -167,6 +169,7 @@
           <button class="btn pulse" data-act="play">${done ? 'YAKINDA YENİ BÖLÜMLER' : 'OYNA'}</button>
         </div>
         ${isIOS && !isStandalone && !isNative ? `<button class="install-pill" data-act="iosguide">${I.addhome} iPhone'una uygulama olarak ekle</button>` : ''}
+        ${window.NQMP ? `<button class="mp-banner" data-act="mp">${I.duel}<div><b>Arkadaşlarla Kapış</b><span>Oda kur, bağlantıyı at, aynı kelimelerde yarışın</span></div><span class="go">Oyna</span></button>` : ''}
         <div class="home-row">
           <button class="hbtn" data-act="daily">${I.calendar.replace('>1<', '>' + new Date().getDate() + '<')}Günlük${dailyDone ? '' : '<span class="badge">1</span>'}</button>
           <button class="hbtn" data-act="map">${I.map}Harita</button>
@@ -616,7 +619,7 @@
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!had) return; // ilk kurulumda yenileme yok
         pendingReload = true;
-        if (screen !== 'game' && !modals.length) { toast('Yeni sürüm yüklendi'); setTimeout(() => location.reload(), 900); }
+        if (screen !== 'game' && screen !== 'mp' && !modals.length) { toast('Yeni sürüm yüklendi'); setTimeout(() => location.reload(), 900); }
       });
       navigator.serviceWorker.register('sw.js').then(reg => {
         document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => { }); });
@@ -799,6 +802,7 @@
     else if (a === 'daily') dailyOpen();
     else if (a === 'settings') settingsModal();
     else if (a === 'iosguide') iosGuide();
+    else if (a === 'mp' && window.NQMP) window.NQMP.open();
   });
   document.addEventListener('pointerdown', () => window.NQAudio.unlock(), { once: true });
   document.addEventListener('contextmenu', e => { if (!e.target.closest('textarea, input')) e.preventDefault(); });
@@ -822,6 +826,7 @@
   });
   function onBack() {
     if (forceEl) return;
+    if (window.NQMP && window.NQMP.back()) return;
     const top = modals[modals.length - 1];
     if (top) { if (top.closable) top.close(); return; }
     if (screen === 'game' && board && board.done) return;
@@ -845,15 +850,17 @@
     setupOffline();
     forcedCheck();
     if (resumeGame) { startGame('main'); setTimeout(() => toast('Yeni sürüm yüklendi'), 600); }
+    let mpBoot = false;
+    if (!resumeGame && window.NQMP) { try { mpBoot = window.NQMP.boot(); } catch (e) { console.error(e); } }
     if (S.info.recovered) setTimeout(() => toast('Kaydın geri getirildi: Bölüm ' + (D().level + 1) + '\'den devam ediyorsun'), 1200);
     setTimeout(() => $('#splash').classList.add('hide'), 250);
     setTimeout(() => { $('#splash').remove(); }, 900);
-    if (!resumeGame) setTimeout(() => {
+    if (!resumeGame && !mpBoot) setTimeout(() => {
       if (isIOS && !isStandalone && !isNative && !sessionStorageGet('nq_ios')) { sessionStorageSet('nq_ios', '1'); iosGuide(() => { if (!changelogCheck()) giftCheck(); }); return; }
       if (!changelogCheck()) giftCheck();
     }, 700);
     setTimeout(bgUpdate, 1500);
   }
-  window.NQApp = { startGame, homeScreen, mapScreen, passScreen, eventScreen, toast };
+  window.NQApp = { startGame, homeScreen, mapScreen, passScreen, eventScreen, toast, show, modal, buzz, bgFor, closeAllModals, hasModal: () => modals.length > 0 || !!forceEl };
   init();
 })();

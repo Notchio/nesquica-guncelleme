@@ -1,15 +1,14 @@
 {
   "contentVersion": 1,
   "app": {
-    "versionCode": 4,
-    "versionName": "1.0.3",
+    "versionCode": 5,
+    "versionName": "1.0.4",
     "notes": [
-      "Müziği ve efekt sesini oyunun içinden ayarlayabilirsin",
-      "Kayıt sistemi güçlendirildi, yedek kodu eklendi",
-      "Küçük görünüm düzeltmeleri"
+      "Yeni: Kapışma! Oda kur, bağlantıyı arkadaşlarına at, aynı kelimelerde canlı yarışın",
+      "Canlı puan tablosu, tepkiler ve sonuç kürsüsü"
     ],
-    "apkUrl": "apk/nesquica-1.0.3.apk",
-    "minVersionCode": 4
+    "apkUrl": "apk/nesquica-1.0.4.apk",
+    "minVersionCode": 5
   },
   "packs": [],
   "events": [],

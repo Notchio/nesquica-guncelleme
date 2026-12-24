@@ -62,6 +62,10 @@
       this.bTarget = sideBtn(I.target, coin.replace('%n', C.COST_TARGET), 'Hedef');
       this.bRocket = sideBtn(I.rocket, coin.replace('%n', C.COST_ROCKET), 'Roket');
       [this.bShuffle, this.bJar, this.bHint, this.bTarget, this.bRocket].forEach(b => this.wheelZone.appendChild(b));
+      if (this.o.mp) { // Kapışma: altın yok, maç başına ipucu hakkı var
+        this.bTarget.style.display = 'none'; this.bRocket.style.display = 'none';
+        this.setHintCount(this.o.hints || 0);
+      }
       this.ctrl = el('div', 'ctrl');
       this.ctrl.append(this.prevZone, this.wheelZone);
       c.append(this.gridZone, this.ctrl);
@@ -143,7 +147,7 @@
       const place = (b, x, y) => { b.style.left = (x - 26) + 'px'; b.style.top = (y - 26) + 'px'; };
       place(this.bShuffle, lx + 6, top + h * 0.18);
       place(this.bJar, lx + 6, top + h * 0.82);
-      place(this.bHint, rx - 6, top + h * 0.12);
+      place(this.bHint, rx - 6, top + h * (this.o.mp ? 0.18 : 0.12));
       place(this.bTarget, rx - 6, top + h * 0.5);
       place(this.bRocket, rx - 6, top + h * 0.88);
       // ızgara
@@ -431,13 +435,19 @@
     }
     updateJar() {
       const C = window.NQ_CONFIG;
-      const prog = window.NQStore.data.bonusProg || 0;
+      const prog = this.o.mp ? 0 : (window.NQStore.data.bonusProg || 0);
       const rp = this.bJar.querySelector('.rp');
       const circ = 2 * Math.PI * 27;
       const f = Math.min(1, prog / C.BONUS_PER_REWARD);
       rp.setAttribute('stroke-dasharray', (circ * f) + ' ' + circ);
       this.bJar.querySelector('.count').textContent = this.bonusFound.size;
       this.bJar.classList.toggle('full', prog >= C.BONUS_PER_REWARD);
+    }
+
+    setHintCount(n) {
+      const c = this.bHint.querySelector('.cost');
+      if (c) c.textContent = '×' + n;
+      this.bHint.classList.toggle('empty', n <= 0);
     }
 
     // ---------- öğretici ----------
