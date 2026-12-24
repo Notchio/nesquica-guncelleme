@@ -207,6 +207,7 @@
     board = new window.NQBoard(wrap, info.level, {
       progress: saved,
       spend, toast, buzz,
+      canKey: () => !modals.length && !forceEl,
       onChange: p => {
         if (mode === 'replay') return;
         const L = D().lps; delete L[info.key]; L[info.key] = p;

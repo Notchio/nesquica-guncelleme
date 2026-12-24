@@ -76,6 +76,13 @@
       window.addEventListener('pointermove', this._move);
       window.addEventListener('pointerup', this._up);
       window.addEventListener('pointercancel', this._up);
+      // klavye: harfleri yaz, Enter ile gönder, Backspace ile sil, boşluk ile karıştır
+      this._key = e => this.onKey(e);
+      window.addEventListener('keydown', this._key);
+      if (window.matchMedia && matchMedia('(pointer: fine)').matches) {
+        const h = el('div', 'kbd-hint'); h.innerHTML = 'Klavyeyle de oynayabilirsin: harfleri yaz, <kbd>Enter</kbd>';
+        this.wheelZone.appendChild(h);
+      }
       this.bShuffle.addEventListener('click', () => this.shuffle());
       this.bHint.addEventListener('click', () => this.useHint());
       this.bTarget.addEventListener('click', () => this.toggleTarget());
@@ -207,6 +214,37 @@
       const spans = [...this.prev.children].map(s => s.getBoundingClientRect());
       this.path = [];
       this.pointer = null;
+      this.lEls.forEach(d => d.classList.remove('sel'));
+      this.drawLine();
+      if ([...word].length < 2) { this.prev.innerHTML = ''; return; }
+      this.submit(word, spans);
+    }
+    onKey(e) {
+      if (this.busy || this.done || this.dragging) return;
+      if (this.o.canKey && !this.o.canKey()) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key;
+      if (k === 'Enter') { e.preventDefault(); this.keySubmit(); return; }
+      if (k === 'Backspace') { e.preventDefault(); if (this.path.length) { this.path.pop(); this.refreshSel(); if (!this.path.length) this.prev.innerHTML = ''; } return; }
+      if (k === 'Escape') { this.path = []; this.lEls.forEach(d => d.classList.remove('sel')); this.prev.innerHTML = ''; this.drawLine(); return; }
+      if (k === ' ') { e.preventDefault(); this.shuffle(); return; }
+      if (!k || k.length !== 1) return;
+      const ch = k.toLocaleLowerCase('tr-TR');
+      const li = this.letters.findIndex((l, i) => l === ch && !this.path.includes(i));
+      if (li < 0) {
+        if (this.letters.includes(ch) || /\p{L}/u.test(ch)) { this.prev.classList.remove('bad'); void this.prev.offsetWidth; this.prev.classList.add('bad'); setTimeout(() => this.prev.classList.remove('bad'), 400); }
+        return;
+      }
+      if (this.targetMode) this.toggleTarget(false);
+      window.NQAudio.unlock();
+      this.path.push(li); this.refreshSel(); A('letter', this.path.length - 1);
+      this.o.onInteract && this.o.onInteract();
+    }
+    keySubmit() {
+      if (!this.path.length) return;
+      const word = this.path.map(i => this.letters[i]).join('');
+      const spans = [...this.prev.children].map(s => s.getBoundingClientRect());
+      this.path = [];
       this.lEls.forEach(d => d.classList.remove('sel'));
       this.drawLine();
       if ([...word].length < 2) { this.prev.innerHTML = ''; return; }
@@ -411,6 +449,7 @@
       window.removeEventListener('pointermove', this._move);
       window.removeEventListener('pointerup', this._up);
       window.removeEventListener('pointercancel', this._up);
+      window.removeEventListener('keydown', this._key);
       window.removeEventListener('resize', this._onResize);
       if (this.stopTutorial) this.stopTutorial();
       clearTimeout(this._pt);
